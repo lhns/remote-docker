@@ -114,7 +114,7 @@ func appendFile(name, s string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := f.WriteString(s); err != nil {
+	if _, err := f.WriteString(s + "\n"); err != nil {
 		_ = f.Close()
 		return err
 	}
