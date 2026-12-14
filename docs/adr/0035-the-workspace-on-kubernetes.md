@@ -155,8 +155,9 @@ than leaving an agent that will not start.
   starts dockerd (`WORKSPACE_ENABLE_DIND=false`) it never runs.
   `WORKSPACE_DOCKERD_CGROUP_NEST=off` disables it.
   - **Cost:** the pod's memory limit now applies to every build. The kubelet on
-    cgroup v2 may set `memory.oom.group=1`, so an OOM can kill the whole
-    workspace container, not one build. Set `resources` for the real load.
+    cgroup v2 sets `memory.oom.group=1` (it is 1 on kind in `kubernetes.yml`,
+    2026-12-14), so an OOM kills the whole workspace container, every
+    account's daemon with it, not one build. Set `resources` for the real load.
 - **Readiness no longer asks the daemon (2026-11-13).** Readiness runs
   `remote-dockerd healthcheck --docker-socket=`: the empty path cannot be
   stat'ed, so the agent skips the daemon check and prints `ok (ssh; no local

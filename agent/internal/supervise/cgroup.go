@@ -38,6 +38,9 @@ func cgroupPlan(selfCgroup string, v2 bool, args []string) (own, parent, skip st
 	if path.Base(p) == agentCgroup {
 		own = path.Dir(p)
 	}
+	if own == "/" {
+		return "", "", "the agent's cgroup is the namespace root; dind's wrapper handles it"
+	}
 	return own, path.Join(own, "docker"), ""
 }
 

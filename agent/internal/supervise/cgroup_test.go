@@ -14,6 +14,7 @@ func TestCgroupPlan(t *testing.T) {
 		{"host path", "0::/kubepods/burstable/pod1/abc\n", true, nil, "/kubepods/burstable/pod1/abc", "/kubepods/burstable/pod1/abc/docker", ""},
 		{"restart in the same pod", "0::/kubepods/pod1/abc/agent\n", true, nil, "/kubepods/pod1/abc", "/kubepods/pod1/abc/docker", ""},
 		{"private namespace", "0::/\n", true, nil, "", "", "private"},
+		{"agent child of the root", "0::/agent\n", true, nil, "", "", "namespace root"},
 		{"v1 lines", "12:memory:/a\n11:cpu:/a\n0::/a\n", true, nil, "", "", "not a unified"},
 		{"v2 not mounted", "0::/a\n", false, nil, "", "", "v2"},
 		{"empty", "", true, nil, "", "", "not a unified"},
