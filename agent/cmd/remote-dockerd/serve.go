@@ -41,15 +41,18 @@ import (
 // Environment variables the workspace image sets, kept compatible with the
 // shell implementation so an existing deployment needs no change.
 const (
-	envStateDir   = "WORKSPACE_STATE_DIR"
-	envKeysDir    = "WORKSPACE_KEYS_DIR"
-	envHostKeys   = "WORKSPACE_HOSTKEY_DIR"
-	envUIDBase    = "WORKSPACE_UID_BASE"
-	envPortBase   = "WORKSPACE_PORT_BASE"
-	envShell      = "WORKSPACE_SHELL"
-	envDockerd    = "WORKSPACE_DOCKERD_ARGS"
-	envEnableDind = "WORKSPACE_ENABLE_DIND"
-	envPollSecs   = "WORKSPACE_KEY_POLL_INTERVAL"
+	envStateDir = "WORKSPACE_STATE_DIR"
+	envKeysDir  = "WORKSPACE_KEYS_DIR"
+	envHostKeys = "WORKSPACE_HOSTKEY_DIR"
+	envUIDBase  = "WORKSPACE_UID_BASE"
+	envPortBase = "WORKSPACE_PORT_BASE"
+	envShell    = "WORKSPACE_SHELL"
+	envDockerd  = "WORKSPACE_DOCKERD_ARGS"
+	// envDockerdCgroupNest, false, starts dockerd with its default cgroup
+	// parent instead of one under the agent's own cgroup (ADR 0035).
+	envDockerdCgroupNest = "WORKSPACE_DOCKERD_CGROUP_NEST"
+	envEnableDind        = "WORKSPACE_ENABLE_DIND"
+	envPollSecs          = "WORKSPACE_KEY_POLL_INTERVAL"
 )
 
 // envEnrolledKeys is the one keys directory the agent writes; WORKSPACE_KEYS_DIR
@@ -235,6 +238,10 @@ func serve(addr, wsAddr string) error {
 	// workspace is not much use until the daemon is up, and starting it early
 	// overlaps its boot with everything else.
 	dockerdArgs := strings.Fields(os.Getenv(envDockerd))
+	nestCgroup, err := envBool(envDockerdCgroupNest, os.Getenv(envDockerdCgroupNest), true)
+	if err != nil {
+		return err
+	}
 	daemon := &supervise.Dockerd{
 		Args: dockerdArgs,
 		Log:  logger("dockerd"),
@@ -242,7 +249,8 @@ func serve(addr, wsAddr string) error {
 		// only where the agent is about to start a daemon itself: with
 		// WORKSPACE_ENABLE_DIND=false the operator starts dockerd, Run is never
 		// called, and this is a no-op (ADR 0025).
-		ExecRoot: daemons.ExecRoot,
+		ExecRoot:   daemons.ExecRoot,
+		NestCgroup: nestCgroup,
 	}
 	if envOr(envEnableDind, "true") == "true" {
 		wg.Go(func() {

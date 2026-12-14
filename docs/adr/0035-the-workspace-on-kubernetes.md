@@ -3,13 +3,15 @@
 - Status: Accepted; extends [ADR 0025](0025-the-agent-as-a-guest.md) and
   [ADR 0034](0034-ssh-inside-a-websocket.md)
 - Date: 2026-08-14, amended 2026-10-05 (ephemeral values, enrolment) and
-  2026-10-07 (several replicas) and 2026-11-13 (probes)
+  2026-10-07 (several replicas) and 2026-11-13 (probes) and
+  2026-12-14 (cgroup parent)
 - Current answer: a StatefulSet of `replicas` independent workspaces, one per
   node by default, behind the headless Service it names. Clients stay on a
   replica through `sessionAffinity: ClientIP` on the collective Service (and an
   ingress annotation for ingress-nginx); nothing in the client chooses one.
   Readiness checks SSH only; liveness also asks the daemon, for about five
-  minutes before it restarts the pod.
+  minutes before it restarts the pod. dockerd's containers run under the pod's
+  own cgroup, so the pod's limits cover them.
 
 > The ingress is the way in, so the deployment needs no load balancer and no
 > node port. Everything else follows from each pod owning its storage.
@@ -139,6 +141,22 @@ than leaving an agent that will not start.
   `enrolled_keys.d` on the state volume; the `authorizedKeys` Secret stays the
   operator's and read-only. Still no Kubernetes API: the token is a file on that
   volume. CI redeems one through the ingress and checks the Secret is unchanged.
+- **Containers run under the pod's cgroup (2026-12-14).** A privileged pod on
+  cgroup v2 may run in the HOST's cgroup namespace. dockerd's default parent
+  `/docker` is then the node's root, so every container, per-account daemon
+  and build ran outside the pod: its limits did nothing and the scheduler did
+  not see the load. dind's wrapper fixes this only for a private namespace
+  (`/proc/self/cgroup` reads `0::/`). Before the first dockerd start the agent
+  (`supervise/cgroup*.go`) moves itself and the pod's other processes into
+  `<pod cgroup>/agent`, enables the controllers on the pod cgroup and passes
+  `--cgroup-parent=<pod cgroup>/docker`. It leaves cgroup v1, a private
+  namespace, and user args with `--cgroup-parent` or the systemd driver alone,
+  and on any failure warns and starts dockerd as before. Where the operator
+  starts dockerd (`WORKSPACE_ENABLE_DIND=false`) it never runs.
+  `WORKSPACE_DOCKERD_CGROUP_NEST=off` disables it.
+  - **Cost:** the pod's memory limit now applies to every build. The kubelet on
+    cgroup v2 may set `memory.oom.group=1`, so an OOM can kill the whole
+    workspace container, not one build. Set `resources` for the real load.
 - **Readiness no longer asks the daemon (2026-11-13).** Readiness runs
   `remote-dockerd healthcheck --docker-socket=`: the empty path cannot be
   stat'ed, so the agent skips the daemon check and prints `ok (ssh; no local

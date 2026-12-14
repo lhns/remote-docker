@@ -621,10 +621,24 @@ jobs:
           echo "container: $ctr"
           case "$ctr" in "$root"/*) ;; *) fail "a container is outside the pod's cgroup $root" "$ctr" ;; esac
           echo "PASS  a container is under $root"
-          out=$(printf 'FROM alpine:3\nRUN cat /proc/self/cgroup /proc/1/cgroup\n' |
-            inpod docker build --no-cache --progress=plain - 2>&1)
-          echo "$out" | grep -E '0::' || true
-          echo "NOTE  a build step's cgroup is printed in its own namespace view above"
+          # A BuildKit RUN step, seen from the pod: run a build in the background
+          # and read the cgroup of its `sleep` from /proc.
+          inpod sh -c "printf 'FROM alpine:3\nRUN sleep 30\n' | docker build --no-cache - >/tmp/b.log 2>&1 &"
+          bpid=
+          for _ in $(seq 1 25); do
+            bpid=$(inpod pgrep -xf 'sleep 30' | head -n1 || true)
+            [ -n "$bpid" ] && break
+            sleep 1
+          done
+          if [ -z "$bpid" ]; then
+            echo "NOTE  no build step process found in the pod within 25s; not checked"
+            inpod sh -c 'cat /tmp/b.log' || true
+          else
+            bctr=$(inpod sh -c "sed -n 's/^0:://p' /proc/$bpid/cgroup")
+            echo "build step: $bctr"
+            case "$bctr" in "$root"/*) ;; *) fail "a build step is outside the pod's cgroup $root" "$bctr" ;; esac
+            echo "PASS  a build step is under $root"
+          fi
 
       - name: reach it through the ingress, over ws
         run: |

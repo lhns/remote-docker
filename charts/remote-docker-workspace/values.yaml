@@ -280,6 +280,9 @@ serviceAccount:
 securityContext:
   privileged: true
 
+# Since the version that sets dockerd's --cgroup-parent (ADR 0035), these
+# limits cover every container the workspace runs, builds included. Size
+# requests to the real load; a memory limit below what builds use OOM-kills.
 resources: {}
 nodeSelector: {}
 tolerations: []

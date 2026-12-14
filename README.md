@@ -1039,6 +1039,7 @@ untested; only the elevation mechanism is.
 | `WORKSPACE_USER_TOKENS` | `true` | `false` lets only admins create tokens under `remote`; see [Admins](#admins) |
 | `WORKSPACE_KEY_POLL_INTERVAL` | `60` | seconds; every keys directory is polled as well as watched |
 | `WORKSPACE_DOCKERD_ARGS` | empty | passed to the workspace's own dockerd |
+| `WORKSPACE_DOCKERD_CGROUP_NEST` | `on` | where the agent sees the host's cgroup tree (a privileged Kubernetes pod), start dockerd with `--cgroup-parent` under the agent's own cgroup so containers count against the pod's limits; `off` keeps dockerd's default `/docker` (ADR 0035) |
 | `WORKSPACE_ENABLE_DIND` | `true` | |
 | `WORKSPACE_PER_USER_DIND` | `true` | a daemon per account; `false` shares one |
 | `WORKSPACE_DIND_IMAGE` | `WORKSPACE_IMAGE`, else `docker:28-dind` | image a per-account daemon runs. Stock dind has no `fuse-overlayfs`, so no unions and no fuse-overlayfs storage driver; the agent logs a warning when a daemon starts without it. Changing it recreates a daemon once it is idle |

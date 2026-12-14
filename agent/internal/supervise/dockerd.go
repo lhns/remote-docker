@@ -33,6 +33,11 @@ type Dockerd struct {
 	// prepareExecRoot.
 	ExecRoot string
 
+	// NestCgroup nests the agent under its own cgroup and gives dockerd a
+	// --cgroup-parent below it, where the agent sees the host cgroup tree. See
+	// nestCgroup.
+	NestCgroup bool
+
 	// StartTimeout bounds how long to wait for the socket before reporting
 	// that the daemon did not come up.
 	StartTimeout time.Duration
@@ -40,6 +45,9 @@ type Dockerd struct {
 	// Log receives progress. defaults() fills it with logx.Discard(), so it is
 	// never nil by the time anything logs; nil is not silence, that is.
 	Log *slog.Logger
+
+	// cgroupParent is the --cgroup-parent argument nestCgroup chose, if any.
+	cgroupParent string
 
 	mu      sync.Mutex
 	current *exec.Cmd
@@ -77,6 +85,11 @@ func (d *Dockerd) Run(ctx context.Context) error {
 	// runtime state away mid-flight.
 	prepareExecRoot(d.ExecRoot, d.Socket, d.Log)
 
+	// ADR 0035 (2026-12-14): containers must land under the pod, not the node.
+	if d.NestCgroup {
+		d.cgroupParent = nestCgroup(d.Args, d.Log)
+	}
+
 	for ctx.Err() == nil {
 		if err := d.runOnce(ctx); err != nil && ctx.Err() == nil {
 			d.Log.Warn("dockerd exited; restarting", "err", err, "in", restartDelay)
@@ -103,7 +116,11 @@ func (d *Dockerd) Run(ctx context.Context) error {
 // for the two to disagree.
 func (d *Dockerd) args() []string {
 	d.applyDefaults()
-	return append([]string{"dockerd", "--host=unix://" + d.Socket}, d.Args...)
+	argv := []string{"dockerd", "--host=unix://" + d.Socket}
+	if d.cgroupParent != "" {
+		argv = append(argv, d.cgroupParent)
+	}
+	return append(argv, d.Args...)
 }
 
 func (d *Dockerd) runOnce(ctx context.Context) error {
