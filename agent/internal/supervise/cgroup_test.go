@@ -1,6 +1,10 @@
 package supervise
 
-import "testing"
+import (
+	"slices"
+	"strings"
+	"testing"
+)
 
 func TestCgroupPlan(t *testing.T) {
 	tests := []struct {
@@ -31,32 +35,18 @@ func TestCgroupPlan(t *testing.T) {
 			if own != tc.own || parent != tc.parent {
 				t.Errorf("got own=%q parent=%q, want own=%q parent=%q", own, parent, tc.own, tc.parent)
 			}
-			if (skip == "") != (tc.skipContains == "") || !contains(skip, tc.skipContains) {
+			if (skip == "") != (tc.skipContains == "") || !strings.Contains(skip, tc.skipContains) {
 				t.Errorf("skip = %q, want it to contain %q", skip, tc.skipContains)
 			}
 		})
 	}
 }
 
-func contains(s, sub string) bool {
-	for i := 0; i+len(sub) <= len(s); i++ {
-		if s[i:i+len(sub)] == sub {
-			return true
-		}
-	}
-	return false
-}
-
 func TestArgsCarryCgroupParent(t *testing.T) {
 	d := &Dockerd{Args: []string{"--x"}, cgroupParent: "--cgroup-parent=/a/docker"}
 	got := d.args()
 	want := []string{"dockerd", "--host=unix:///var/run/docker.sock", "--cgroup-parent=/a/docker", "--x"}
-	if len(got) != len(want) {
+	if !slices.Equal(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("got %v, want %v", got, want)
-		}
 	}
 }

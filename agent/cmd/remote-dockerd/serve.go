@@ -41,19 +41,20 @@ import (
 // Environment variables the workspace image sets, kept compatible with the
 // shell implementation so an existing deployment needs no change.
 const (
-	envStateDir = "WORKSPACE_STATE_DIR"
-	envKeysDir  = "WORKSPACE_KEYS_DIR"
-	envHostKeys = "WORKSPACE_HOSTKEY_DIR"
-	envUIDBase  = "WORKSPACE_UID_BASE"
-	envPortBase = "WORKSPACE_PORT_BASE"
-	envShell    = "WORKSPACE_SHELL"
-	envDockerd  = "WORKSPACE_DOCKERD_ARGS"
-	// envDockerdCgroupNest, false, starts dockerd with its default cgroup
-	// parent instead of one under the agent's own cgroup (ADR 0035).
-	envDockerdCgroupNest = "WORKSPACE_DOCKERD_CGROUP_NEST"
-	envEnableDind        = "WORKSPACE_ENABLE_DIND"
-	envPollSecs          = "WORKSPACE_KEY_POLL_INTERVAL"
+	envStateDir   = "WORKSPACE_STATE_DIR"
+	envKeysDir    = "WORKSPACE_KEYS_DIR"
+	envHostKeys   = "WORKSPACE_HOSTKEY_DIR"
+	envUIDBase    = "WORKSPACE_UID_BASE"
+	envPortBase   = "WORKSPACE_PORT_BASE"
+	envShell      = "WORKSPACE_SHELL"
+	envDockerd    = "WORKSPACE_DOCKERD_ARGS"
+	envEnableDind = "WORKSPACE_ENABLE_DIND"
+	envPollSecs   = "WORKSPACE_KEY_POLL_INTERVAL"
 )
+
+// envDockerdCgroupNest, false, starts dockerd with its default cgroup parent
+// instead of one under the agent's own cgroup (ADR 0035).
+const envDockerdCgroupNest = "WORKSPACE_DOCKERD_CGROUP_NEST"
 
 // envEnrolledKeys is the one keys directory the agent writes; WORKSPACE_KEYS_DIR
 // is the operator's, a comma-separated list the agent only reads (ADR 0052).
