@@ -598,6 +598,48 @@ jobs:
             fail "the readiness command did not skip the daemon check" "$out"
           echo "PASS  $out"
 
+      # A privileged pod may see the node's whole cgroup tree, and then the
+      # workspace's dockerd puts every container under the NODE's root, where
+      # neither the pod's limits nor the scheduler see it. A container and a
+      # build's RUN step must sit under the pod's own cgroup.
+      - name: containers run inside the pod's cgroup
+        run: |
+          set -eu
+          fail() { echo "FAIL  $1"; echo "$2"; exit 1; }
+          inpod() { kubectl exec -n rd "$POD" -- "$@"; }
+          echo "fs: $(inpod stat -fc %T /sys/fs/cgroup)"
+          own=$(inpod sh -c 'sed -n "s/^0:://p" /proc/1/cgroup')
+          echo "pid 1: $own"
+          echo "/sys/fs/cgroup/init present in the pod's view: $(inpod sh -c 'test -d /sys/fs/cgroup/init && echo yes || echo no')"
+          echo "oom.group of the pod's cgroup: $(inpod sh -c "cat /sys/fs/cgroup${own%/agent}/memory.oom.group 2>&1" || true)"
+          root=${own%/agent}; root=${root%/}
+          inpod docker rm -f rd-cgprobe >/dev/null 2>&1 || true
+          inpod docker run -d --name rd-cgprobe alpine:3 sleep 600 >/dev/null
+          pid=$(inpod docker inspect -f '{{.State.Pid}}' rd-cgprobe)
+          ctr=$(inpod sh -c "sed -n 's/^0:://p' /proc/$pid/cgroup")
+          inpod docker rm -f rd-cgprobe >/dev/null
+          echo "container: $ctr"
+          case "$ctr" in "$root"/*) ;; *) fail "a container is outside the pod's cgroup $root" "$ctr" ;; esac
+          echo "PASS  a container is under $root"
+          # A BuildKit RUN step, seen from the pod: run a build in the background
+          # and read the cgroup of its `sleep` from /proc.
+          inpod sh -c "printf 'FROM alpine:3\nRUN sleep 30\n' | docker build --no-cache - >/tmp/b.log 2>&1 &"
+          bpid=
+          for _ in $(seq 1 25); do
+            bpid=$(inpod pgrep -xf 'sleep 30' | head -n1 || true)
+            [ -n "$bpid" ] && break
+            sleep 1
+          done
+          if [ -z "$bpid" ]; then
+            echo "NOTE  no build step process found in the pod within 25s; not checked"
+            inpod sh -c 'cat /tmp/b.log' || true
+          else
+            bctr=$(inpod sh -c "sed -n 's/^0:://p' /proc/$bpid/cgroup")
+            echo "build step: $bctr"
+            case "$bctr" in "$root"/*) ;; *) fail "a build step is outside the pod's cgroup $root" "$bctr" ;; esac
+            echo "PASS  a build step is under $root"
+          fi
+
       - name: reach it through the ingress, over ws
         run: |
           set -eux

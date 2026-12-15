@@ -52,6 +52,10 @@ const (
 	envPollSecs   = "WORKSPACE_KEY_POLL_INTERVAL"
 )
 
+// envDockerdCgroupNest, false, starts dockerd with its default cgroup parent
+// instead of one under the agent's own cgroup (ADR 0035).
+const envDockerdCgroupNest = "WORKSPACE_DOCKERD_CGROUP_NEST"
+
 // envEnrolledKeys is the one keys directory the agent writes; WORKSPACE_KEYS_DIR
 // is the operator's, a comma-separated list the agent only reads (ADR 0052).
 const envEnrolledKeys = "WORKSPACE_ENROLLED_KEYS_DIR"
@@ -235,6 +239,10 @@ func serve(addr, wsAddr string) error {
 	// workspace is not much use until the daemon is up, and starting it early
 	// overlaps its boot with everything else.
 	dockerdArgs := strings.Fields(os.Getenv(envDockerd))
+	nestCgroup, err := envBool(envDockerdCgroupNest, os.Getenv(envDockerdCgroupNest), true)
+	if err != nil {
+		return err
+	}
 	daemon := &supervise.Dockerd{
 		Args: dockerdArgs,
 		Log:  logger("dockerd"),
@@ -242,7 +250,8 @@ func serve(addr, wsAddr string) error {
 		// only where the agent is about to start a daemon itself: with
 		// WORKSPACE_ENABLE_DIND=false the operator starts dockerd, Run is never
 		// called, and this is a no-op (ADR 0025).
-		ExecRoot: daemons.ExecRoot,
+		ExecRoot:   daemons.ExecRoot,
+		NestCgroup: nestCgroup,
 	}
 	if envOr(envEnableDind, "true") == "true" {
 		wg.Go(func() {

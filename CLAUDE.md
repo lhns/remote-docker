@@ -358,6 +358,14 @@ premise of the project, and it applies to building it too. So:
   deletion, because the daemon rejects it on a volume mount. Unit tests pin
   both, and `test/integration.sh` section 9b pins the end of it: the container
   is refused AND the directory on this machine is unchanged.
+- **Where the agent sees the HOST's cgroup tree, dockerd is started with
+  `--cgroup-parent` under the agent's own cgroup** (ADR 0035, 2026-12-14).
+  Otherwise its default `/docker` is the node's root, every container runs
+  outside the pod and the pod's limits and the scheduler see none of it. A
+  private namespace (`0::/`), cgroup v1, a user `--cgroup-parent` and the
+  systemd driver are left alone, and a failure warns and starts dockerd as
+  before: never refuse to serve over it. Once, from `Dockerd.Run`, so only
+  where the agent starts dockerd itself.
 - **A host forward dials the port it was registered for and nothing the
   workspace names, and its bind is allowed only on the account's own bridge
   gateway** (ADR 0057). `host-ports` lists local ports containers reach as
@@ -1743,6 +1751,11 @@ its pure planning function was.
   (a compose file's own `host-gateway` would then resolve elsewhere; the
   address we inject is unaffected, and that is read from the dockerd
   reference on 2026-11-06, not a run; ADR 0057 has the re-check command).
+- **The cgroup nesting beyond one kind cluster.** `kubernetes.yml` asserts a
+  container's cgroup sits under the pod's, on one runtime and cgroup v2.
+  Not run: crun and cri-o, cgroup v1, a private namespace in a pod, and the
+  kubelet's `memory.oom.group` effect under a real limit. The BuildKit step
+  is checked from the pod's view only when the poll finds the process.
 - **Swarm itself.** `elevate`'s `docker run` mechanism is tested; the Swarm
   wiring -- templated `{{.Task.Name}}` and `{{.Task.Slot}}`, and publishing
   through the routing mesh -- needs a real cluster. CI cannot cover it. The
