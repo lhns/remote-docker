@@ -8,7 +8,7 @@ proven.
 Dates are the day a claim was checked, which matters for the ones about other
 software.
 
-## Unreleased
+## 0.16.10 — 2026-12-15
 
 ### Fixed
 
@@ -16,9 +16,11 @@ software.
   cgroup namespace (cgroup v2) dockerd's default parent `/docker` was the
   node's root, so every container and build ran outside the pod and
   `resources.limits` limited nothing. The agent now starts dockerd with
-  `--cgroup-parent` under its own cgroup, so the limits apply and a memory
-  limit below what builds use now OOM-kills. `WORKSPACE_DOCKERD_CGROUP_NEST=off`
-  restores the old placement.
+  `--cgroup-parent` under its own cgroup, so the limits apply. **Check
+  `resources` before upgrading:** a memory limit below what builds use now
+  OOM-kills, and where the kubelet sets `memory.oom.group=1` (kind does) that
+  kills the whole workspace container, every account's daemon with it.
+  `WORKSPACE_DOCKERD_CGROUP_NEST=off` restores the old placement.
 - **The chart passes every on/off value through as written.** `prune.volumes`
   turned anything but `true` into off, so a quoted `"on"` or `"1"` left volume
   pruning off without a word. `prune.volumes`, `prune.containers` and
