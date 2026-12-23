@@ -139,6 +139,16 @@ func (s *Session) Collect(ctx context.Context, opts CollectOptions) (int, error)
 	return n, err
 }
 
+// collectShares collects what this machine no longer uses and then prunes the
+// record of it. Here and not in `gc`, whose query session keeps no record.
+func (s *Session) collectShares(ctx context.Context, live *liveConn) {
+	if _, err := s.collector(live).Collect(ctx); err != nil {
+		s.logQuiet(ctx, "collecting unused share volumes", "err", err)
+		return
+	}
+	s.pruneShareRecord(ctx, live)
+}
+
 // pruneShareRecord drops record entries whose volume is gone. Best effort.
 func (s *Session) pruneShareRecord(ctx context.Context, live *liveConn) {
 	if s.shares == nil {
@@ -186,7 +196,7 @@ func (s *Session) collector(live *liveConn) *rewrite.Collector {
 		Volumes: live.api,
 		Owner:   live.info.User,
 		Client:  live.clientID,
-		Guard:   live.guard,
+		Guard:   s.guard,
 		Caches:  s.mountedCaches,
 		Log:     s.opts.Log,
 	}
@@ -210,18 +220,6 @@ func (s *Session) mountedCaches(ctx context.Context) (map[string]bool, error) {
 		mounted[n] = true
 	}
 	return mounted, nil
-}
-
-// exportsVolume reports whether a volume backs a share this session exports,
-// or is the cache over one. The daemon calls it in use only once a container
-// names it, and it must survive collection before that.
-func (s *Session) exportsVolume(clientID, volume string) bool {
-	for name := range s.ourVolumes(clientID) {
-		if volume == name || volume == workspace.CacheVolumeName(name) {
-			return true
-		}
-	}
-	return false
 }
 
 // Status answers the control endpoint, satisfying proxy.Control. It never

@@ -2,7 +2,7 @@
 
 - Status: Accepted; the `~/workspace` convenience mount is superseded by
   [ADR 0018](0018-one-way-to-do-each-thing.md)
-- Date: 2026-08-07
+- Date: 2026-08-07, amended 2026-12-23
 - Supersedes part of the consequences of [ADR 0003](0003-client-serves-workspace-mounts.md)
 
 ## Context
@@ -97,3 +97,27 @@ experiment and outlives the mount it justified.)
   the second source of truth, and one lock spans registering a share and
   creating its volume. Found by `test/integration.sh` section 16, after the
   test for something else had been written.
+
+## Amendment 2026-12-23: the guard covers a window, not the session
+
+- **Current answer:** `rewrite.Guard` spares a volume for `GuardWindow` (30
+  minutes) after `volumeFor` ensured it, not for as long as the share is
+  registered. The lock still spans registering a share and creating its
+  volume. The registry still never shrinks; the guard just no longer reads it.
+  The guard is the Session's, not a connection's: per connection, a reconnect
+  forgot what it had just ensured and the new connection's collector removed
+  it (`test/ephemeral.sh`, across an agent restart).
+- Measured on a real workspace: a background session ran nine days, tools
+  bound about 1,000 short-lived temp directories, and the collector removed
+  none of their 1,057 volumes until a separate `remote gc` process did. The
+  guard asked the registry, which keeps every share ever registered, so in a
+  long session every volume was protected for ever.
+- The race it closes is only the gap between ensuring a volume and the
+  `/containers/create` naming it, which can wait out the daemon's ready budget
+  (`WORKSPACE_DAEMON_READY_TIMEOUT`, 180s default). After that a container
+  pins its volume through the daemon, and a cache volume is kept by
+  `OpMounted`, so nothing depended on the longer guard.
+- A share whose volume was collected and is mounted again: `volumeFor` runs
+  `EnsureVolume` on the next create and recreates it from the registered
+  share.
+- A hosting session also collects every hour, not only on connect.

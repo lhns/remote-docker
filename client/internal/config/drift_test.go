@@ -13,8 +13,10 @@ import (
 // each with the reason. An entry here is a decision; a variable that is
 // missing from both is drift.
 var notDocumented = map[string]string{
-	"WORKSPACE_PRUNE_INTERVAL": "a test hook: how often the age rules run (ADR 0056)",
-	"WORKSPACE_PRUNE_FLOOR":    "a test hook: how long an image is safe from the usage rule (ADR 0056)",
+	"WORKSPACE_PRUNE_INTERVAL":    "a test hook: how often the age rules run (ADR 0056)",
+	"WORKSPACE_PRUNE_FLOOR":       "a test hook: how long an image is safe from the usage rule (ADR 0056)",
+	"REMOTE_DOCKER_GUARD_WINDOW":  "a test hook: how long a volume is safe from collection after it was ensured (ADR 0006)",
+	"REMOTE_DOCKER_COLLECT_EVERY": "a test hook: how often a hosting session collects unused share volumes (ADR 0006)",
 }
 
 // The environment variables a person can set are documented in README's two

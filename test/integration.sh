@@ -3920,6 +3920,48 @@ fi
 "$WORK/remote-docker" remote stop -f >/dev/null 2>&1
 
 echo
+echo "== 16c. a long session collects the volumes of directories it no longer uses (ADR 0006) =="
+# One background session, with the guard window and the collection interval
+# shrunk. `remote gc` is a separate process with no history, so it would pass
+# without the fix: only the session's own periodic collection proves it.
+GCDIR_GONE="$WORK/gc-gone"
+GCDIR_KEPT="$WORK/gc-kept"
+mkdir -p "$GCDIR_GONE" "$GCDIR_KEPT"
+if REMOTE_DOCKER_GUARD_WINDOW=3s REMOTE_DOCKER_COLLECT_EVERY=5s "$WORK/remote-docker" remote start >"$WORK/gc-start.log" 2>&1; then
+    GC_BEFORE=$(docker volume ls -q 2>&1 | grep '^rd-' || true)
+    if dockert run -d --name itest-gc-kept -v "$GCDIR_KEPT:/w" alpine:3 sleep 300 >/dev/null 2>&1 \
+        && dockert run --rm -v "$GCDIR_GONE:/w" alpine:3 true >/dev/null 2>&1; then
+        GC_NEW=$(docker volume ls -q 2>&1 | grep '^rd-' | grep -vxF -f <(printf '%s\n' "$GC_BEFORE") || true)
+        GC_KEPT=$(docker inspect -f '{{range .Mounts}}{{.Name}}{{end}}' itest-gc-kept 2>&1)
+        GC_GONE=$(grep -vxF "$GC_KEPT" <<<"$GC_NEW" || true)
+        if [ -z "$GC_GONE" ]; then
+            bad "no volume left behind by the removed container to collect: [$GC_NEW]"
+        else
+            for _ in $(seq 1 40); do
+                outputs '^'"$GC_GONE"'$' docker volume ls -q || break
+                sleep 1
+            done
+            if outputs '^'"$GC_GONE"'$' docker volume ls -q; then
+                bad "the session never collected $GC_GONE, which no container uses"
+            else
+                ok "the session collected the volume of a directory it no longer uses"
+            fi
+            if outputs '^'"$GC_KEPT"'$' docker volume ls -q; then
+                ok "the running container's share volume was kept"
+            else
+                bad "the collection removed the running container's volume $GC_KEPT"
+            fi
+        fi
+    else
+        bad "could not run the containers for the collection test"
+    fi
+    docker rm -f itest-gc-kept >/dev/null 2>&1
+else
+    bad "could not start a session for the collection test: $(cat "$WORK/gc-start.log")"
+fi
+"$WORK/remote-docker" remote stop -f >/dev/null 2>&1
+
+echo
 echo "== 17. the workspace lifecycle, and the docker context that follows it =="
 # A docker context is a side effect of a workspace (ADR 0018): it appears and
 # disappears WITH it. $HOME/.remote-docker.json is real state on this machine,

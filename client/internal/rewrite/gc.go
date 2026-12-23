@@ -108,9 +108,9 @@ func (c *Collector) cacheHeld(ctx context.Context, name string) (bool, string) {
 	return false, ""
 }
 
-// remove deletes a volume unless this session exports the directory behind
-// it, deciding and deleting under the guard so a concurrent rewrite either
-// spares it or recreates it.
+// remove deletes a volume unless a rewrite ensured it within the guard window,
+// deciding and deleting under the guard so a concurrent rewrite either spares
+// it or recreates it.
 func (c *Collector) remove(ctx context.Context, name string) (bool, error) {
 	defer c.Guard.hold()()
 

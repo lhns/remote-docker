@@ -74,7 +74,6 @@ func (s *Session) connect(ctx context.Context) (*liveConn, error) {
 		live.clockSkew = skewOf(info.Now, started, elapsed)
 	}
 	live.api = &proxy.APIClient{Dialer: &proxy.SSHDialer{Client: client}}
-	live.guard = &rewrite.Guard{Exported: func(volume string) bool { return s.exportsVolume(live.clientID, volume) }}
 	live.rewriter = &rewrite.Rewriter{
 		Shares:   shareRegistrar{registry: s.registry, shares: s.shares, changed: s.syncWatch},
 		Volumes:  live.api,
@@ -82,7 +81,7 @@ func (s *Session) connect(ctx context.Context) (*liveConn, error) {
 		NConnect: s.nconnect(),
 		Owner:    info.User,
 		Client:   live.clientID,
-		Guard:    live.guard,
+		Guard:    s.guard,
 
 		Watch:           s.opts.Watch,
 		Prefetch:        prefetchWord(s.prefetch),
@@ -129,13 +128,21 @@ func (s *Session) connect(ctx context.Context) (*liveConn, error) {
 		live.wg.Go(func() { s.cache.WriteBack(liveCtx) })
 		live.wg.Go(func() { s.reattachUnions(liveCtx, live) })
 
+		// On connect and then every collectEvery: a session that never
+		// reconnects would otherwise never collect.
 		live.wg.Go(func() {
-			if _, err := s.collector(live).Collect(liveCtx); err != nil {
-				s.logQuiet(liveCtx, "collecting unused share volumes", "err", err)
-				return
+			every := rewrite.CollectEveryFromEnv(s.log())
+			s.collectShares(liveCtx, live)
+			tick := time.NewTicker(every)
+			defer tick.Stop()
+			for {
+				select {
+				case <-liveCtx.Done():
+					return
+				case <-tick.C:
+					s.collectShares(liveCtx, live)
+				}
 			}
-			// Here and not in `gc`, whose query session keeps no record.
-			s.pruneShareRecord(liveCtx, live)
 		})
 
 		s.log().Info("connected to " + s.opts.Config.User + "@" + s.opts.Config.Host)
