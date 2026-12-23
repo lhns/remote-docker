@@ -33,8 +33,8 @@ type Guard struct {
 	// Window overrides GuardWindow when positive.
 	Window time.Duration
 
-	// Now is the clock; nil means time.Now.
-	Now func() time.Time
+	// clock is for tests; nil means time.Now.
+	clock func() time.Time
 
 	// ensured is when each volume was last ensured or prepared, pruned
 	// whenever one is recorded so it stays bounded.
@@ -58,8 +58,8 @@ func (g *Guard) window() time.Duration {
 }
 
 func (g *Guard) now() time.Time {
-	if g.Now != nil {
-		return g.Now()
+	if g.clock != nil {
+		return g.clock()
 	}
 	return time.Now()
 }

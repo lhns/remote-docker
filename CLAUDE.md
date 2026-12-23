@@ -626,11 +626,11 @@ premise of the project, and it applies to building it too. So:
   starts with an empty directory where the project should be. `rewrite.Guard`
   is the answer: one lock spans registering a share and creating its volume,
   and `volumeFor` records when it ensured the volume (and a union's cache), so
-  the collector spares it for `GuardWindow` (ADR 0006, 2026-12-23). The window
-  is not the share registry: that never shrinks, and a guard asking it
-  protected every volume a session had ever made, so a nine-day session kept
-  1,057 and collected none. A hosting session collects every hour as well as
-  on connect.
+  the collector spares it for `GuardWindow` (ADR 0006, 2026-12-23). The guard
+  lives on the Session, not the connection, or a reconnect forgets what it
+  just ensured. Never answer it from the share registry: that never shrinks, so
+  a long session kept every volume it ever made. A hosting session collects
+  every hour as well as on connect.
 - **The Docker CLI is the root, and nothing of ours sits beside it.** Ours is
   all under `remote` (ADR 0024). Putting a flag or a command at the top level
   puts it in docker's own namespace, where `--host` and `--user` already exist

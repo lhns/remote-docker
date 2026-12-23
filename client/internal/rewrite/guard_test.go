@@ -32,7 +32,7 @@ func ensure(t *testing.T, guard *Guard, dir string) {
 func TestCollectSparesAVolumeJustEnsured(t *testing.T) {
 	name := workspace.VolumeNameForID("", defaultShareID("/home/alice/project"))
 	clk := &clock{t: time.Now()}
-	guard := &Guard{Now: clk.now}
+	guard := &Guard{clock: clk.now}
 	ensure(t, guard, "/home/alice/project")
 
 	store := &fakeVolumeStore{volumes: []Volume{managed(name, "alice")}}
@@ -54,7 +54,7 @@ func TestCollectSparesAVolumeJustEnsured(t *testing.T) {
 func TestCollectTakesAVolumeEnsuredLongAgo(t *testing.T) {
 	name := workspace.VolumeNameForID("", defaultShareID("/home/alice/project"))
 	clk := &clock{t: time.Now()}
-	guard := &Guard{Now: clk.now}
+	guard := &Guard{clock: clk.now}
 	ensure(t, guard, "/home/alice/project")
 
 	store := &fakeVolumeStore{volumes: []Volume{managed(name, "alice")}}
@@ -87,7 +87,7 @@ func TestCollectTakesAVolumeNeverEnsured(t *testing.T) {
 
 func TestGuardWindowOverride(t *testing.T) {
 	clk := &clock{t: time.Now()}
-	g := &Guard{Window: time.Minute, Now: clk.now}
+	g := &Guard{Window: time.Minute, clock: clk.now}
 	g.record("rd-a")
 	if !g.exported("rd-a") {
 		t.Error("not spared just after recording")
@@ -102,7 +102,7 @@ func TestGuardWindowOverride(t *testing.T) {
 // that creates a thousand volumes.
 func TestGuardForgetsWhatAgedOut(t *testing.T) {
 	clk := &clock{t: time.Now()}
-	g := &Guard{Now: clk.now}
+	g := &Guard{clock: clk.now}
 	for i := range 100 {
 		g.record(fmt.Sprintf("rd-%d", i))
 	}

@@ -104,6 +104,9 @@ experiment and outlives the mount it justified.)
   minutes) after `volumeFor` ensured it, not for as long as the share is
   registered. The lock still spans registering a share and creating its
   volume. The registry still never shrinks; the guard just no longer reads it.
+  The guard is the Session's, not a connection's: per connection, a reconnect
+  forgot what it had just ensured and the new connection's collector removed
+  it (`test/ephemeral.sh`, across an agent restart).
 - Measured on a real workspace: a background session ran nine days, tools
   bound about 1,000 short-lived temp directories, and the collector removed
   none of their 1,057 volumes until a separate `remote gc` process did. The
