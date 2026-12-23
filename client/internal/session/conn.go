@@ -74,7 +74,6 @@ func (s *Session) connect(ctx context.Context) (*liveConn, error) {
 		live.clockSkew = skewOf(info.Now, started, elapsed)
 	}
 	live.api = &proxy.APIClient{Dialer: &proxy.SSHDialer{Client: client}}
-	live.guard = &rewrite.Guard{Window: rewrite.GuardWindowFromEnv(s.log())}
 	live.rewriter = &rewrite.Rewriter{
 		Shares:   shareRegistrar{registry: s.registry, shares: s.shares, changed: s.syncWatch},
 		Volumes:  live.api,
@@ -82,7 +81,7 @@ func (s *Session) connect(ctx context.Context) (*liveConn, error) {
 		NConnect: s.nconnect(),
 		Owner:    info.User,
 		Client:   live.clientID,
-		Guard:    live.guard,
+		Guard:    s.guard,
 
 		Watch:           s.opts.Watch,
 		Prefetch:        prefetchWord(s.prefetch),

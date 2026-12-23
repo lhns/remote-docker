@@ -196,7 +196,7 @@ func (s *Session) collector(live *liveConn) *rewrite.Collector {
 		Volumes: live.api,
 		Owner:   live.info.User,
 		Client:  live.clientID,
-		Guard:   live.guard,
+		Guard:   s.guard,
 		Caches:  s.mountedCaches,
 		Log:     s.opts.Log,
 	}

@@ -112,6 +112,10 @@ type Session struct {
 	registry *nfsserve.Registry
 	nfs      *nfsserve.Server
 
+	// guard outlives every connection too: a volume ensured just before a
+	// reconnect must still be spared by the collector the new one runs.
+	guard *rewrite.Guard
+
 	// runID is minted once, so every reconnect is the same run (ADR 0050). It
 	// leaves this process only in the run request and on the local control
 	// endpoint, for a one-off query to join.
@@ -175,7 +179,6 @@ type liveConn struct {
 	info      workspace.Info
 	api       *proxy.APIClient
 	rewriter  *rewrite.Rewriter
-	guard     *rewrite.Guard
 	nfsTunnel net.Listener
 	ports     *ports.Manager
 
@@ -245,6 +248,7 @@ func Open(ctx context.Context, opts Options) (*Session, error) {
 		stopped:  make(chan struct{}),
 		registry: nfsserve.NewRegistry(defaultAttrs(opts.Config.ShareUID, opts.Config.ShareGID, opts.Config.ShareFileMask, opts.Config.ShareDirMask)),
 	}
+	s.guard = &rewrite.Guard{Window: rewrite.GuardWindowFromEnv(s.log())}
 	ports, err := config.ParseHostPorts(opts.Config.HostPorts)
 	if err != nil {
 		s.log().Warn("ignoring " + err.Error())
