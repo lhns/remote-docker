@@ -8,6 +8,16 @@ proven.
 Dates are the day a claim was checked, which matters for the ones about other
 software.
 
+## Unreleased
+
+### Fixed
+
+- **A long-running session now collects the share volumes of directories it
+  no longer uses.** Before, every volume it had created was kept until the
+  client restarted (1,057 on one workspace after nine days of tools binding
+  temporary directories). A hosting session also collects hourly now. The
+  client must be upgraded to get it.
+
 ## 0.16.10 — 2026-12-15
 
 ### Fixed

@@ -617,15 +617,20 @@ premise of the project, and it applies to building it too. So:
 - **Never rewrite a named volume**, and never delete a volume without both the
   `rd-` prefix *and* the managed label. A user may legitimately name a volume
   `rd-backups`.
-- **A volume this session exports is in use, whatever the daemon says.** The
-  daemon calls a volume in use only once a container names it, which is
-  strictly after the volume is created -- and the collector runs in that gap,
-  because the connection it rides on is opened lazily by the very request
-  creating the volume. Losing that race is silent: the daemon RECREATES a
-  missing named volume as an empty local one, so the container starts with an
-  empty directory where the project should be. `rewrite.Guard` is the answer --
-  the share registry decides, and one lock spans registering a share and
-  creating its volume, so the two orders both end correctly.
+- **A volume a rewrite just ensured is in use, whatever the daemon says, for
+  30 minutes.** The daemon calls a volume in use only once a container names
+  it, which is strictly after the volume is created -- and the collector runs
+  in that gap, because the connection it rides on is opened lazily by the very
+  request creating the volume. Losing that race is silent: the daemon
+  RECREATES a missing named volume as an empty local one, so the container
+  starts with an empty directory where the project should be. `rewrite.Guard`
+  is the answer: one lock spans registering a share and creating its volume,
+  and `volumeFor` records when it ensured the volume (and a union's cache), so
+  the collector spares it for `GuardWindow` (ADR 0006, 2026-12-23). The window
+  is not the share registry: that never shrinks, and a guard asking it
+  protected every volume a session had ever made, so a nine-day session kept
+  1,057 and collected none. A hosting session collects every hour as well as
+  on connect.
 - **The Docker CLI is the root, and nothing of ours sits beside it.** Ours is
   all under `remote` (ADR 0024). Putting a flag or a command at the top level
   puts it in docker's own namespace, where `--host` and `--user` already exist

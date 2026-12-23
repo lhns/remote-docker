@@ -10,20 +10,35 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/lhns/remote-docker/core/workspace"
 )
 
+// GuardWindow is how long after a rewrite ensured a volume the collector
+// leaves it alone. The daemon calls a volume in use only once a container
+// names it, and the create naming it can wait out the daemon's ready budget
+// (WORKSPACE_DAEMON_READY_TIMEOUT, 180s by default), so this is generously
+// above that. A longer guard leaks: it kept every volume of a long session.
+const GuardWindow = 30 * time.Minute
+
 // Guard keeps garbage collection off a volume a rewrite is creating. The
 // daemon calls it in use only once a container names it, and a collected one
-// is silently recreated EMPTY. Exported answers what the daemon cannot; the
-// lock spans registering the share and creating its volume.
+// is silently recreated EMPTY. The lock spans registering the share and
+// creating its volume, and the volume stays spared for Window after that,
+// which covers the create that names it (ADR 0006, amended 2026-12-23).
 type Guard struct {
 	mu sync.Mutex
 
-	// Exported reports whether a volume backs an exported directory. Nil means
-	// nothing is exported.
-	Exported func(volume string) bool
+	// Window overrides GuardWindow when positive.
+	Window time.Duration
+
+	// Now is the clock; nil means time.Now.
+	Now func() time.Time
+
+	// ensured is when each volume was last ensured or prepared, pruned
+	// whenever one is recorded so it stays bounded.
+	ensured map[string]time.Time
 }
 
 // hold locks the guard and returns its release. A nil guard is a no-op.
@@ -35,12 +50,48 @@ func (g *Guard) hold() func() {
 	return g.mu.Unlock
 }
 
-// exported reports whether the volume backs a directory this session exports.
+func (g *Guard) window() time.Duration {
+	if g.Window > 0 {
+		return g.Window
+	}
+	return GuardWindow
+}
+
+func (g *Guard) now() time.Time {
+	if g.Now != nil {
+		return g.Now()
+	}
+	return time.Now()
+}
+
+// record notes that these volumes were just ensured. The caller holds the
+// guard.
+func (g *Guard) record(volumes ...string) {
+	if g == nil {
+		return
+	}
+	now := g.now()
+	for name, at := range g.ensured {
+		if now.Sub(at) >= g.window() {
+			delete(g.ensured, name)
+		}
+	}
+	if g.ensured == nil {
+		g.ensured = make(map[string]time.Time)
+	}
+	for _, v := range volumes {
+		g.ensured[v] = now
+	}
+}
+
+// exported reports whether the volume was ensured within the window. The
+// caller holds the guard.
 func (g *Guard) exported(volume string) bool {
-	if g == nil || g.Exported == nil {
+	if g == nil {
 		return false
 	}
-	return g.Exported(volume)
+	at, ok := g.ensured[volume]
+	return ok && g.now().Sub(at) < g.window()
 }
 
 // Sharer registers a local directory for export and reports where it lands.
@@ -649,6 +700,7 @@ func (r *Rewriter) volumeFor(ctx context.Context, localPath string, words worksp
 		if err != nil {
 			return "", "", err
 		}
+		r.Guard.record(name, workspace.CacheVolumeName(name))
 		return merged, file, nil
 	}
 
@@ -656,6 +708,7 @@ func (r *Rewriter) volumeFor(ctx context.Context, localPath string, words worksp
 	if err := r.Volumes.EnsureVolume(ctx, name, opts, labels); err != nil {
 		return "", "", fmt.Errorf("rewrite: creating volume for %s: %w", localPath, err)
 	}
+	r.Guard.record(name)
 	return name, file, nil
 }
 
